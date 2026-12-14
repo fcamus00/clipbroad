@@ -15,6 +15,11 @@
 //! view. On macOS and Windows it also handles GUI events, so it looks for new views every
 //! `POLL_INTERVAL`.
 //!
+//! The icon's picture comes from the view's [`IconState`] and from a color each platform picks:
+//! a fixed blue on Linux, black drawn as a template on macOS (the system recolors it), and on
+//! Windows black or white to match the taskbar's theme. Windows can change theme without a new
+//! view, so its loop also asks for a redraw on each wake-up.
+//!
 //! If the icon cannot be shown, the daemon keeps running without it and the log says why.
 
 use std::cell::{Cell, RefCell};
@@ -33,14 +38,16 @@ use tracing::warn;
 use tray_icon::menu::{
     Menu as NativeMenu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use tray_icon::{TrayIcon, TrayIconBuilder};
 
-use crate::menu::{self, Action, Gui, MemberItem, Menu, View};
+use crate::menu::{self, Action, Gui, IconState, MemberItem, Menu, View};
 
 #[cfg_attr(target_os = "linux", path = "tray/linux.rs")]
 #[cfg_attr(target_os = "macos", path = "tray/macos.rs")]
 #[cfg_attr(windows, path = "tray/windows.rs")]
 mod platform;
+
+mod image;
 
 /// On macOS and Windows, how long a change waits at most to reach the menu, and an ended daemon
 /// to end the process.
@@ -95,7 +102,8 @@ struct Tray {
     members: RefCell<Vec<MemberItem>>,
     /// The confirmation item of each member in `remove`, shared with the click handler.
     removals: Arc<Mutex<Vec<(MenuId, EndpointId)>>>,
-    syncing: Cell<bool>,
+    /// The state and color the icon shows now.
+    drawn: Cell<(IconState, [u8; 3])>,
 }
 
 impl Tray {
@@ -156,11 +164,12 @@ impl Tray {
                 let _ = actions.send(action);
             }
         }));
-        let icon = TrayIconBuilder::new()
+        let drawn = (view.icon, platform::icon_color());
+        let builder = TrayIconBuilder::new()
             .with_id("clipbroad")
             .with_tooltip(&view.status)
-            .with_icon(image(view.syncing)?)
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu));
+        let icon = image::build_with(builder, image::new(drawn.0, drawn.1)?)
             .build()
             .context("cannot add the icon")?;
         Ok(Self {
@@ -175,11 +184,30 @@ impl Tray {
             reset,
             members: RefCell::new(Vec::new()),
             removals,
-            syncing: Cell::new(view.syncing),
+            drawn: Cell::new(drawn),
         })
     }
 
-    fn draw(&self, view: &View) {
+    /// Draws `view`, if a new one arrived, and redraws the icon if its state or color changed.
+    fn draw(&self, view: Option<&View>) {
+        let state = match view {
+            Some(view) => {
+                self.draw_menu(view);
+                view.icon
+            }
+            None => self.drawn.get().0,
+        };
+        let wanted = (state, platform::icon_color());
+        if self.drawn.replace(wanted) != wanted {
+            let drawn =
+                image::new(state, wanted.1).and_then(|picture| image::set(&self.icon, picture));
+            if let Err(error) = drawn {
+                warn!("cannot update the tray icon: {error:#}");
+            }
+        }
+    }
+
+    fn draw_menu(&self, view: &View) {
         self.status.set_text(&view.status);
         self.activity.set_text(&view.activity);
         self.pair.set_enabled(view.can_pair);
@@ -193,12 +221,6 @@ impl Tray {
         }
         if let Err(error) = self.icon.set_tooltip(Some(&view.status)) {
             warn!("cannot update the tray tooltip: {error}");
-        }
-        if self.syncing.replace(view.syncing) != view.syncing {
-            let icon = image(view.syncing).map(Some);
-            if let Err(error) = icon.and_then(|icon| Ok(self.icon.set_icon(icon)?)) {
-                warn!("cannot update the tray icon: {error:#}");
-            }
         }
     }
 }
@@ -225,13 +247,18 @@ impl Tray {
     }
 }
 
-/// Draws the views that already arrived, without waiting. Returns false once the daemon has ended.
+/// Draws the views that already arrived, without waiting, and then calls `draw(None)` so the icon
+/// can follow what changes without a view (the Windows theme). Returns false once the daemon has
+/// ended.
 #[cfg(not(target_os = "linux"))]
-fn draw_arrived(views: &Receiver<View>, draw: &mut impl FnMut(&View)) -> bool {
+fn draw_arrived(views: &Receiver<View>, draw: &mut impl FnMut(Option<&View>)) -> bool {
     loop {
         match views.try_recv() {
-            Ok(view) => draw(&view),
-            Err(TryRecvError::Empty) => return true,
+            Ok(view) => draw(Some(&view)),
+            Err(TryRecvError::Empty) => {
+                draw(None);
+                return true;
+            }
             Err(TryRecvError::Disconnected) => return false,
         }
     }
@@ -244,30 +271,4 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 fn pause_label(paused: bool) -> &'static str {
     if paused { "Resume sync" } else { "Pause sync" }
-}
-
-/// A filled blue circle while clips flow, or else a grey ring. Drawn here so the binary needs no
-/// image file, and different in shape so that it does not depend on telling colors apart.
-fn image(syncing: bool) -> Result<Icon> {
-    const SIZE: u32 = 64;
-    const RING: u32 = 12;
-    let color = if syncing {
-        [0x2f, 0x7d, 0xe1]
-    } else {
-        [0x8a, 0x8a, 0x8a]
-    };
-    // Twice the distance from the center, so the center (31.5, 31.5) is a whole number.
-    let distance = |x: u32, y: u32| {
-        let (dx, dy) = ((2 * x).abs_diff(SIZE - 1), (2 * y).abs_diff(SIZE - 1));
-        dx * dx + dy * dy
-    };
-    let inner = if syncing { 0 } else { SIZE - 4 - 2 * RING };
-    let rgba = (0..SIZE * SIZE)
-        .flat_map(|pixel| {
-            let distance = distance(pixel % SIZE, pixel / SIZE);
-            let drawn = (inner * inner..=(SIZE - 4) * (SIZE - 4)).contains(&distance);
-            [color[0], color[1], color[2], if drawn { 0xff } else { 0 }]
-        })
-        .collect();
-    Icon::from_rgba(rgba, SIZE, SIZE).context("cannot build the icon image")
 }

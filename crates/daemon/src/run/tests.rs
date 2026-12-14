@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{self, Instant};
 
 use super::*;
-use crate::menu::{Gui, View};
+use crate::menu::{Gui, IconState, View};
 
 /// Upper bound for anything a test waits on. Localhost takes milliseconds; this only stops a
 /// broken test from hanging CI.
@@ -886,7 +886,7 @@ async fn menu_pairs_two_daemons_through_the_clipboard_and_never_sends_the_ticket
     assert!(eventually(TIMEOUT, || paired(&a) && paired(&b)).await);
     assert!(eventually(TIMEOUT, || a.view().can_pair && b.view().can_pair).await);
     assert_eq!(a.view().status, "2 of 2 machines connected");
-    assert!(a.view().syncing);
+    assert_eq!(a.view().icon, IconState::Connected);
     assert!(a.saved_members().contains(&b.id), "a saved b");
 
     // Changes are handled in order, so once this one arrives the ticket was handled.
@@ -931,7 +931,7 @@ async fn pause_stops_both_directions_and_sends_nothing_later() {
 
     a.click(Action::TogglePause);
     assert!(eventually(TIMEOUT, || a.view().paused).await);
-    assert!(!a.view().syncing);
+    assert_eq!(a.view().icon, IconState::Paused);
     assert!(eventually(TIMEOUT, || a.status().is_some_and(|s| s.paused)).await);
 
     a.clipboard.simulate_copy_text("private");
@@ -945,7 +945,11 @@ async fn pause_stops_both_directions_and_sends_nothing_later() {
     );
 
     a.click(Action::TogglePause);
-    assert!(eventually(TIMEOUT, || !a.view().paused && a.view().syncing).await);
+    assert!(
+        eventually(TIMEOUT, || !a.view().paused
+            && a.view().icon == IconState::Connected)
+        .await
+    );
     b.clipboard.simulate_copy_text("from b after");
     assert!(eventually(TIMEOUT, || a.text().as_deref() == Some("from b after")).await);
     a.clipboard.simulate_copy_text("from a after");

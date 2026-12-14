@@ -31,11 +31,17 @@ impl EventLoop {
     /// disconnected). It blocks in between, so the main thread does not wake up while idle.
     // It keeps `self` like on the other platforms.
     #[allow(clippy::unused_self)]
-    pub fn run(&self, views: &Receiver<View>, mut draw: impl FnMut(&View)) {
+    pub fn run(&self, views: &Receiver<View>, mut draw: impl FnMut(Option<&View>)) {
         for view in views {
-            draw(&view);
+            draw(Some(&view));
         }
     }
+}
+
+/// A medium blue, which reads on light and dark bars alike: the tray protocol does not say which
+/// one the bar uses.
+pub fn icon_color() -> [u8; 3] {
+    [0x2f, 0x7d, 0xe1]
 }
 
 /// Logs whether a tray host is running, and what happens if there is none.
@@ -83,7 +89,9 @@ mod tests {
             // Dropping `send` is the daemon ending.
         });
         let mut drawn = Vec::new();
-        EventLoop.run(&views, |view| drawn.push(view.status.clone()));
+        EventLoop.run(&views, |view| {
+            drawn.push(view.expect("Linux draws only on a new view").status.clone());
+        });
         daemon.join().expect("daemon thread panicked");
         assert_eq!(drawn, ["one", "two"]);
     }

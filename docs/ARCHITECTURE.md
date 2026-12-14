@@ -854,8 +854,19 @@ thread messages. The menu shows nothing live while it is open on Windows and mac
 reason.
 
 - Items: the peers connected and the last clip (disabled, they only show text), "Pair a machine",
-  "Pair with the copied ticket", "Pause sync", "Remove a machine", "Reset identity", the update item (see "Updates"), "Quit clipbroad". The icon is a blue circle while
-  clips flow and a grey ring otherwise, different in shape so color is not needed to tell them apart.
+  "Pair with the copied ticket", "Pause sync", "Remove a machine", "Reset identity", the update item (see "Updates"), "Quit clipbroad".
+- The icon is the logo with a mark in its bottom-right corner, one per state (`IconState` in
+  `menu.rs`): attention (macOS denies the pasteboard, or mDNS failed), paused, disconnected (peers
+  and none connected), update available, connected, and none for setup (starting or no peers). One
+  corner holds one mark, so the most urgent state wins in that order; the tooltip and the menu still
+  say the rest. The states differ in shape, so color is not needed to tell them apart.
+- The pictures are black shapes on transparent 64x64 PNGs in `crates/daemon/assets/tray`, rendered
+  by `render.sh` from the SVG next to each (drawn in VectorCraft from the logo). The daemon reads only
+  the alpha channel and paints it per OS. macOS: a template image, which the system colors for the
+  menu bar. Windows: black or white after `SystemUsesLightTheme` (the taskbar's theme), read on each
+  wake-up of the loop, since `WM_SETTINGCHANGE` goes to `tray-icon`'s window and never reaches it.
+  Linux: a fixed medium blue (`#2f7de1`), since the tray protocol does not say if the bar is light
+  or dark.
 - The last clip's age is redrawn on each event and on the status heartbeat (30 s), so it reads
   "just now" under a minute and then counts minutes, hours or days. A count of seconds would mostly
   be stale. For the same reason a note can stay up to 30 s longer than its 5 minutes.
