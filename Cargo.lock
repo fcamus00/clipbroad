@@ -510,7 +510,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "clipbroad"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "clipbroad-clipboard"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "clipbroad-core",
  "objc2",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "clipbroad-config"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "clipbroad-core",
  "getrandom 0.4.3",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "clipbroad-core"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "postcard",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "clipbroad-net"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "bytes",
