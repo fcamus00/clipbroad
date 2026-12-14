@@ -19,6 +19,9 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant merged into zbus 6; ksni still on zbus 5" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names merged into zbus 6; ksni still on zbus 5" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive merged into zbus 6; ksni still on zbus 5" },
+    # Unmaintained, not vulnerable, and no fixed release exists. iroh pulls it through netwatch -> wmi
+    # (Windows only), and iroh 1.7, the latest, also depends on it directly.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; required by iroh, no replacement yet" },
 ]
 
 [licenses]

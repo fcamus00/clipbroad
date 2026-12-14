@@ -2,4 +2,4 @@
 "aqua:nextest-rs/nextest/cargo-nextest" = "latest"
 cargo-deny = "latest"
 rust = "stable"
-"ubi:bnjbvr/cargo-machete" = "latest"
+"github:bnjbvr/cargo-machete" = "latest"
