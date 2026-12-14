@@ -147,9 +147,23 @@ yours does with `clipbroad watch`: copy a password and look for the marker in th
 ## Tray icon
 
 `clipbroad run` shows an icon in the notification area on Windows, the menu bar on macOS, and the
-tray of your bar on Linux (waybar and quickshell on Hyprland, swaybar on Sway, the panel on KDE). A
-blue circle means that at least one machine is connected and sync is on. A grey ring means that none
-is connected, or that sync is paused. On Linux, open the menu with a right click.
+tray of your bar on Linux (waybar and quickshell on Hyprland, swaybar on Sway, the panel on KDE). On
+Linux, open the menu with a right click.
+
+The icon is the clipbroad logo with a mark in its bottom-right corner. When more than one applies,
+it shows the first one of this list:
+
+| Mark | Meaning |
+|---|---|
+| Triangle with `!` | Sync cannot work: macOS denies access to the clipboard, or LAN discovery (mDNS) failed |
+| Two bars | Sync is paused |
+| X | There are paired machines and none is connected |
+| Circle with an arrow | A new version is ready to install |
+| Two waves | At least one machine is connected |
+| None | clipbroad is starting, or no machine is paired yet |
+
+On macOS the icon follows the menu bar's color. On Windows it is black on a light taskbar and white
+on a dark one. On Linux it is blue, because a tray cannot tell whether the bar is light or dark.
 
 The menu shows how many machines are connected and the last clip sent or received, and has these
 items:

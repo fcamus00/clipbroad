@@ -2,7 +2,7 @@ use clipbroad_core::protocol::ContentKind;
 use iroh::{EndpointId, SecretKey};
 
 use super::*;
-use crate::status::{ClipEvent, Mdns, PeerStatus};
+use crate::status::{ClipEvent, Mdns, PasteAccess, PeerStatus};
 use crate::update::Version;
 
 const NOW_MS: u64 = 1_000_000_000;
@@ -59,7 +59,7 @@ fn counts_connected_machines() {
         NOW_MS,
     );
     assert_eq!(view.status, "1 of 2 machines connected");
-    assert!(view.syncing);
+    assert_eq!(view.icon, IconState::Connected);
     assert!(view.can_pair);
 }
 
@@ -88,10 +88,11 @@ fn lists_every_member_to_remove() {
 }
 
 #[test]
-fn does_not_count_as_syncing_without_a_connected_peer() {
+fn tells_a_lost_connection_from_no_machine_paired() {
     let alone = View::new(&status(vec![]), None, false, State::Idle, NOW_MS);
     assert_eq!(alone.status, "No machines paired yet");
-    assert!(!alone.syncing);
+    assert_eq!(alone.icon, IconState::Setup);
+    assert_eq!(View::starting().icon, IconState::Setup);
     let offline = View::new(
         &status(vec![peer(2, "laptop", false)]),
         None,
@@ -100,11 +101,11 @@ fn does_not_count_as_syncing_without_a_connected_peer() {
         NOW_MS,
     );
     assert_eq!(offline.status, "0 of 1 machine connected");
-    assert!(!offline.syncing);
+    assert_eq!(offline.icon, IconState::Disconnected);
 }
 
 #[test]
-fn does_not_count_as_syncing_while_paused() {
+fn shows_a_pause_in_the_icon() {
     let paused = DaemonStatus {
         paused: true,
         ..status(vec![peer(2, "laptop", true)])
@@ -112,7 +113,45 @@ fn does_not_count_as_syncing_while_paused() {
     let view = View::new(&paused, None, false, State::Idle, NOW_MS);
     assert_eq!(view.status, "Sync paused. 1 of 1 machine connected");
     assert!(view.paused);
-    assert!(!view.syncing);
+    assert_eq!(view.icon, IconState::Paused);
+}
+
+#[test]
+fn icon_shows_the_most_urgent_state() {
+    let icon =
+        |status: &DaemonStatus, update: State| View::new(status, None, false, update, NOW_MS).icon;
+    let available = || State::Available("9.8.7".parse().expect("a version"));
+    let online = status(vec![peer(2, "laptop", true)]);
+    let offline = status(vec![peer(2, "laptop", false)]);
+    let paused = |status: &DaemonStatus| DaemonStatus {
+        paused: true,
+        ..status.clone()
+    };
+
+    assert_eq!(icon(&online, available()), IconState::Update);
+    assert_eq!(icon(&online, State::Checking), IconState::Connected);
+    assert_eq!(icon(&offline, available()), IconState::Disconnected);
+    assert_eq!(icon(&paused(&offline), available()), IconState::Paused);
+    // Peers look connected, yet clips cannot flow: that outranks everything.
+    let denied = DaemonStatus {
+        paste_access: Some(PasteAccess::AlwaysDeny),
+        ..paused(&online)
+    };
+    assert_eq!(icon(&denied, available()), IconState::Attention);
+    let no_mdns = DaemonStatus {
+        mdns: Mdns::Failed,
+        ..online.clone()
+    };
+    assert_eq!(icon(&no_mdns, State::Idle), IconState::Attention);
+    let mdns_off = DaemonStatus {
+        mdns: Mdns::Off,
+        ..online
+    };
+    assert_eq!(
+        icon(&mdns_off, State::Idle),
+        IconState::Connected,
+        "off by choice"
+    );
 }
 
 #[test]

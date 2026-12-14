@@ -33,7 +33,7 @@ impl EventLoop {
 
     /// Handles the app's events (clicks on the icon, its menu) and draws the views that arrived
     /// after each one, and at least every [`POLL_INTERVAL`], until the daemon has ended.
-    pub fn run(&self, views: &Receiver<View>, mut draw: impl FnMut(&View)) {
+    pub fn run(&self, views: &Receiver<View>, mut draw: impl FnMut(Option<&View>)) {
         // The value of `NSDefaultRunLoopMode`. Run loop modes are matched by name, and reading
         // the extern static would need `unsafe`.
         let mode = ns_string!("kCFRunLoopDefaultMode");
@@ -55,3 +55,8 @@ impl EventLoop {
 
 /// The menu bar is always there.
 pub fn check_host() {}
+
+/// Any color does: the icon is a template, which macOS draws from its alpha channel alone.
+pub fn icon_color() -> [u8; 3] {
+    [0, 0, 0]
+}

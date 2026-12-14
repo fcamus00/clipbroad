@@ -10,7 +10,7 @@ use iroh::EndpointId;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::pair::TICKET_TTL;
-use crate::status::DaemonStatus;
+use crate::status::{DaemonStatus, Mdns, PasteAccess};
 use crate::update::{State, VERSION};
 
 /// How long a note stays in the menu, so a result is still there when the person looks. A ticket
@@ -45,11 +45,29 @@ pub struct View {
     /// False while a pairing runs: there is one at a time. A reset would also cut it off.
     pub can_pair: bool,
     pub paused: bool,
-    /// Whether clips are flowing, which picks the icon.
-    pub syncing: bool,
+    pub icon: IconState,
     pub update: UpdateItem,
     /// The members the "Remove a machine" submenu lists.
     pub members: Vec<MemberItem>,
+}
+
+/// What the tray icon shows. Each state draws the logo with a mark in its bottom-right corner,
+/// except [`IconState::Setup`]. One corner holds one mark, so when several apply the icon shows the
+/// first one in this order, and the tooltip and the menu still tell the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconState {
+    /// Peers look connected but sync cannot work: macOS denies the pasteboard, or mDNS failed.
+    Attention,
+    /// The person paused sync. Shown over a lost connection, so a pause is not taken for a fault.
+    Paused,
+    /// There are peers and none is connected.
+    Disconnected,
+    /// A new version is ready to install.
+    Update,
+    /// At least one peer is connected.
+    Connected,
+    /// Starting, or no machine paired yet.
+    Setup,
 }
 
 /// A member in the "Remove a machine" submenu.
@@ -75,7 +93,7 @@ impl View {
             activity: "No clips yet".to_owned(),
             can_pair: false,
             paused: false,
-            syncing: false,
+            icon: IconState::Setup,
             update: UpdateItem {
                 text: format!("Check for updates ({VERSION})"),
                 enabled: false,
@@ -97,6 +115,7 @@ impl View {
             1 => format!("{connected} of 1 machine connected"),
             total => format!("{connected} of {total} machines connected"),
         };
+        let update_ready = matches!(update, State::Available(_));
         let (text, enabled) = match update {
             State::Idle => (format!("Check for updates ({VERSION})"), true),
             State::Checking => ("Checking for updates...".to_owned(), false),
@@ -104,6 +123,21 @@ impl View {
             State::Available(_) if status.paused => ("Resume sync to update".to_owned(), false),
             State::Available(version) => (format!("Update to {version} and restart"), !pairing),
             State::Installing(version) => (format!("Updating to {version}..."), false),
+        };
+        let icon = if status.mdns == Mdns::Failed
+            || status.paste_access == Some(PasteAccess::AlwaysDeny)
+        {
+            IconState::Attention
+        } else if status.paused {
+            IconState::Paused
+        } else if connected == 0 && !status.peers.is_empty() {
+            IconState::Disconnected
+        } else if update_ready {
+            IconState::Update
+        } else if connected > 0 {
+            IconState::Connected
+        } else {
+            IconState::Setup
         };
         Self {
             status: if status.paused {
@@ -121,7 +155,7 @@ impl View {
             ),
             can_pair: !pairing,
             paused: status.paused,
-            syncing: connected > 0 && !status.paused,
+            icon,
             update: UpdateItem { text, enabled },
             members: status
                 .peers
