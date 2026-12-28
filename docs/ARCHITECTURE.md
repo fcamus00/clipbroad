@@ -831,7 +831,10 @@ features off and the `ksni` feature on Linux. Compared in October 2026:
   `ksni`'s `async-io` executor, so the daemon has 2 more threads next to tokio.
 - `ksni` is Unlicense, allowed for that crate only in `deny.toml`. zbus 5 (through `ksni`) has 3
   "unmaintained" advisories because zbus 6 merged those crates into itself; they are ignored until
-  `ksni` moves to zbus 6 (an open pull request upstream).
+  `tray-icon` takes `ksni` 0.4, the first on zbus 6 (tauri-apps/tray-icon#422, open in December 2026).
+- zbus must be 5.19.1 or later: before that, one message with an unknown header field or flag cuts the
+  icon off from D-Bus (RUSTSEC-2026-0724). `deny.toml` ignores that advisory only because it does not
+  list 5.19.1 as fixed yet.
 
 **One process.** The icon lives inside `clipbroad run`, so the service managers keep starting a
 single process and the menu needs no IPC to reach the daemon. The main thread runs the GUI event
