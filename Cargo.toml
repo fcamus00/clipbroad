@@ -48,8 +48,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt"] }
 windows-sys = "0.61.2"
 wl-clipboard-rs = "0.9.5"
-# 5.19.1 is the first zbus 5 with the fix for RUSTSEC-2026-0724, which deny.toml ignores: do not lower it.
-zbus = { version = "5.19.1", default-features = false, features = ["async-io", "blocking-api"] }
+zbus = { version = "5.19.2", default-features = false, features = ["async-io", "blocking-api"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
